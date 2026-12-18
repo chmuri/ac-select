@@ -90,6 +90,11 @@ Resources indexed by [`https://awesome-copilot.github.com/llms.txt`](https://awe
 - Existing instruction files are **never** overwritten unless `--force` is explicitly provided.
 - Always review third-party instructions, skills, agents, and plugins before applying them to your repository.
 
+## Contributors
+
+- [@chmuri](https://github.com/chmuri)
+- Antigravity
+
 ## License
 
 Licensed under the [MIT License](LICENSE).

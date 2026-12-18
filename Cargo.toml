@@ -2,6 +2,7 @@
 name = "ac-select"
 version = "0.1.0"
 edition = "2024"
+authors = ["chmuri", "Antigravity"]
 description = "Lightweight CLI tool that scans your project stack and recommends matching GitHub Copilot resources from github/awesome-copilot"
 license = "MIT"
 repository = "https://github.com/chmuri/ac-select"

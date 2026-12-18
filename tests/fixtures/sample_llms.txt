@@ -1,0 +1,30 @@
+# Awesome GitHub Copilot
+
+> A community-driven collection of custom agents, instructions, and skills.
+
+## Overview
+
+- [Getting Started](https://awesome-copilot.github.com/overview): Overview of awesome-copilot resources.
+
+## Agents
+
+- [Rust Architect](https://raw.githubusercontent.com/github/awesome-copilot/main/agents/rust-architect.agent.md): Expert Rust systems architect for async and CLI apps.
+- [.NET Upgrade](https://raw.githubusercontent.com/github/awesome-copilot/main/agents/dotnet-upgrade.agent.md): Modernize C#/.NET codebases and dependencies.
+- [Terraform Reviewer](https://raw.githubusercontent.com/github/awesome-copilot/main/agents/terraform-reviewer.agent.md): Reviews Terraform modules and infrastructure as code.
+
+## Instructions
+
+- [Rust Best Practices](https://raw.githubusercontent.com/github/awesome-copilot/main/instructions/rust.instructions.md): Idiomatic Rust, error handling, and clippy-clean code.
+- [TypeScript Strict](https://raw.githubusercontent.com/github/awesome-copilot/main/instructions/typescript.instructions.md): Strict TypeScript and Node.js patterns.
+- [Docker Hardening](https://raw.githubusercontent.com/github/awesome-copilot/main/instructions/docker.instructions.md): Multi-stage Dockerfiles and container security.
+- [Good Algorithm Guide](https://raw.githubusercontent.com/github/awesome-copilot/main/instructions/good-algorithms.instructions.md): General algorithm tips for google and django developers.
+
+## Skills
+
+- [Go Microservices](https://raw.githubusercontent.com/github/awesome-copilot/main/skills/go-microservices/SKILL.md): Build idiomatic Go HTTP and gRPC services.
+- [Kubernetes Helm](https://raw.githubusercontent.com/github/awesome-copilot/main/skills/k8s-helm/SKILL.md): Best practices for Kubernetes manifests and Helm charts.
+
+## Plugins
+
+- [terraform-helper](https://github.com/github/awesome-copilot/tree/main/plugins/terraform-helper): Copilot CLI plugin for Terraform validation and plan analysis.
+- [rust-toolkit](https://github.com/github/awesome-copilot/tree/main/plugins/rust-toolkit): Useful Cargo and Rust workspace tools.

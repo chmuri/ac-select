@@ -36,6 +36,7 @@ enum Commands {
 }
 
 #[derive(Args, Debug)]
+#[allow(clippy::struct_excessive_bools)]
 struct ScanArgs {
     /// Project directory to scan
     #[arg(default_value = ".")]
@@ -99,7 +100,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Scan(args) => run_scan(args),
+        Commands::Scan(args) => run_scan(&args),
         Commands::Update => {
             let path = update_cache()?;
             println!("Updated cache at {}", path.display());
@@ -113,7 +114,7 @@ fn main() -> Result<()> {
     }
 }
 
-fn run_scan(args: ScanArgs) -> Result<()> {
+fn run_scan(args: &ScanArgs) -> Result<()> {
     let detected = scan_project(&args.path)?;
     let content = load_index_content(FetchOptions {
         refresh: args.refresh,

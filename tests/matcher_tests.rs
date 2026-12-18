@@ -11,7 +11,7 @@ fn scores_and_orders_matching_resources_descending() {
     detected.insert("docker".to_string(), 1);
 
     let recs = match_resources(&resources, &detected, None, 10);
-    assert!(!recs.is_empty());
+    assert_ne!(recs.len(), 0);
 
     for pair in recs.windows(2) {
         assert!(pair[0].score >= pair[1].score);

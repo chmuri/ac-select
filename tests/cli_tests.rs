@@ -71,7 +71,7 @@ fn cli_scan_offline_json_end_to_end() {
     assert!(parsed["detected_tech"]["rust"].as_u64().unwrap() >= 1);
     assert!(parsed["detected_tech"]["docker"].as_u64().unwrap() >= 1);
     let recs = parsed["recommendations"].as_array().unwrap();
-    assert!(!recs.is_empty());
+    assert_ne!(recs.len(), 0);
     assert!(recs.len() <= 3);
 }
 

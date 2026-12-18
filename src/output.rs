@@ -15,6 +15,10 @@ pub struct ScanReport<'a> {
 }
 
 /// Formats scan results as pretty-printed JSON.
+///
+/// # Errors
+///
+/// Returns an error if serializing the report to JSON fails.
 pub fn format_json(
     project_path: &Path,
     detected_tech: &BTreeMap<String, usize>,

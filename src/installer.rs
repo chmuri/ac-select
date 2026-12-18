@@ -1,12 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use anyhow::{Context, Result};
 use dialoguer::Confirm;
 
-use crate::index::{Resource, ResourceKind};
+use crate::index::{Resource, ResourceKind, fetch_remote_text};
 use crate::matcher::Recommendation;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +16,19 @@ pub enum ApplyAction {
     SkippedByUser { title: String },
 }
 
+fn slugify(text: &str) -> String {
+    text.to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .split('-')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 /// Derives the plugin slug from a `Resource` URL or title.
+#[must_use]
 pub fn derive_plugin_name(resource: &Resource) -> String {
     let trimmed = resource.url.trim_end_matches('/');
     if let Some(last) = trimmed.rsplit('/').next() {
@@ -30,19 +41,11 @@ pub fn derive_plugin_name(resource: &Resource) -> String {
         }
     }
 
-    resource
-        .title
-        .to_ascii_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect::<String>()
-        .split('-')
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
+    slugify(&resource.title)
 }
 
 /// Derives a safe filename under `.github/instructions/` for a downloaded resource.
+#[must_use]
 pub fn derive_instruction_filename(resource: &Resource) -> String {
     let trimmed = resource.url.trim_end_matches('/');
     let segments: Vec<&str> = trimmed.split('/').filter(|s| !s.is_empty()).collect();
@@ -52,26 +55,19 @@ pub fn derive_instruction_filename(resource: &Resource) -> String {
             let parent = segments[segments.len() - 2];
             return format!("{parent}.instructions.md");
         }
-        if last.ends_with(".md") {
+        if Path::new(last)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+        {
             return last.to_string();
         }
     }
 
-    let slug: String = resource
-        .title
-        .to_ascii_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect::<String>()
-        .split('-')
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-
-    format!("{slug}.instructions.md")
+    format!("{}.instructions.md", slugify(&resource.title))
 }
 
 /// Returns a suggested command or dry-run action string for display.
+#[must_use]
 pub fn suggested_command(resource: &Resource) -> String {
     match resource.kind {
         ResourceKind::Plugin => {
@@ -91,68 +87,77 @@ pub fn suggested_command(resource: &Resource) -> String {
 
 /// Applies selected recommendations after explicit user confirmation.
 /// Never overwrites existing files unless `force` is true.
+///
+/// # Errors
+///
+/// Returns an error if reading confirmation fails, plugin installation fails, or downloading/writing
+/// an instruction file fails.
 pub fn apply_recommendations(
     recommendations: &[Recommendation],
     project_root: &Path,
     force: bool,
 ) -> Result<Vec<ApplyAction>> {
-    let mut outcomes = Vec::new();
+    recommendations
+        .iter()
+        .map(|rec| apply_single_recommendation(&rec.resource, project_root, force))
+        .collect()
+}
 
-    for rec in recommendations {
-        let res = &rec.resource;
-        match res.kind {
-            ResourceKind::Plugin => {
-                let name = derive_plugin_name(res);
-                let prompt = format!("Install plugin '{name}@awesome-copilot' via copilot CLI?");
-                if !confirm(&prompt)? {
-                    outcomes.push(ApplyAction::SkippedByUser {
-                        title: res.title.clone(),
-                    });
-                    continue;
-                }
-                install_plugin(&name)?;
-                outcomes.push(ApplyAction::InstalledPlugin { name });
-            }
-            ResourceKind::Instruction | ResourceKind::Skill | ResourceKind::Agent => {
-                let instructions_dir = project_root.join(".github").join("instructions");
-                let filename = derive_instruction_filename(res);
-                let dest = instructions_dir.join(filename);
-
-                if dest.exists() && !force {
-                    eprintln!(
-                        "Skipping '{}': {} already exists (use --force to overwrite)",
-                        res.title,
-                        dest.display()
-                    );
-                    outcomes.push(ApplyAction::SkippedExisting { path: dest });
-                    continue;
-                }
-
-                let prompt = format!(
-                    "Download '{}' ({}) and save to {}?",
-                    res.title,
-                    res.url,
-                    dest.display()
-                );
-                if !confirm(&prompt)? {
-                    outcomes.push(ApplyAction::SkippedByUser {
-                        title: res.title.clone(),
-                    });
-                    continue;
-                }
-
-                download_and_save(&res.url, &dest)?;
-                outcomes.push(ApplyAction::SavedFile { path: dest });
-            }
-            ResourceKind::Other => {
-                outcomes.push(ApplyAction::SkippedByUser {
-                    title: res.title.clone(),
-                });
-            }
+fn apply_single_recommendation(
+    res: &Resource,
+    project_root: &Path,
+    force: bool,
+) -> Result<ApplyAction> {
+    match res.kind {
+        ResourceKind::Plugin => apply_plugin(res),
+        ResourceKind::Instruction | ResourceKind::Skill | ResourceKind::Agent => {
+            apply_instruction_file(res, project_root, force)
         }
+        ResourceKind::Other => Ok(ApplyAction::SkippedByUser {
+            title: res.title.clone(),
+        }),
+    }
+}
+
+fn apply_plugin(res: &Resource) -> Result<ApplyAction> {
+    let name = derive_plugin_name(res);
+    let prompt = format!("Install plugin '{name}@awesome-copilot' via copilot CLI?");
+    if !confirm(&prompt)? {
+        return Ok(ApplyAction::SkippedByUser {
+            title: res.title.clone(),
+        });
+    }
+    install_plugin(&name)?;
+    Ok(ApplyAction::InstalledPlugin { name })
+}
+
+fn apply_instruction_file(res: &Resource, project_root: &Path, force: bool) -> Result<ApplyAction> {
+    let instructions_dir = project_root.join(".github").join("instructions");
+    let dest = instructions_dir.join(derive_instruction_filename(res));
+
+    if dest.exists() && !force {
+        eprintln!(
+            "Skipping '{}': {} already exists (use --force to overwrite)",
+            res.title,
+            dest.display()
+        );
+        return Ok(ApplyAction::SkippedExisting { path: dest });
     }
 
-    Ok(outcomes)
+    let prompt = format!(
+        "Download '{}' ({}) and save to {}?",
+        res.title,
+        res.url,
+        dest.display()
+    );
+    if !confirm(&prompt)? {
+        return Ok(ApplyAction::SkippedByUser {
+            title: res.title.clone(),
+        });
+    }
+
+    download_and_save(&res.url, &dest)?;
+    Ok(ApplyAction::SavedFile { path: dest })
 }
 
 fn confirm(prompt: &str) -> Result<bool> {
@@ -179,20 +184,7 @@ fn install_plugin(name: &str) -> Result<()> {
 }
 
 fn download_and_save(url: &str, dest: &Path) -> Result<()> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .user_agent("ac-select/0.1.0")
-        .build()
-        .context("Failed to initialize HTTP client")?;
-
-    let content = client
-        .get(url)
-        .send()
-        .with_context(|| format!("Failed to download {url}"))?
-        .error_for_status()
-        .with_context(|| format!("HTTP error while downloading {url}"))?
-        .text()
-        .with_context(|| format!("Failed to read response body from {url}"))?;
+    let content = fetch_remote_text(url)?;
 
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)

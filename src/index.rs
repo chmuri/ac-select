@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_INDEX_URL: &str = "https://awesome-copilot.github.com/llms.txt";
 pub const DEFAULT_CACHE_TTL_SECS: u64 = 24 * 60 * 60;
+const INDEX_FILENAME: &str = "llms.txt";
+const USER_AGENT: &str = concat!("ac-select/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -54,14 +56,22 @@ pub struct FetchOptions {
 }
 
 /// Returns the cache directory path (`<os_cache_dir>/ac-select`).
+///
+/// # Errors
+///
+/// Returns an error if the OS cache directory cannot be determined.
 pub fn cache_dir() -> Result<PathBuf> {
     let base = dirs::cache_dir().context("Could not determine OS cache directory")?;
     Ok(base.join("ac-select"))
 }
 
 /// Returns the full path to the cached `llms.txt` file.
+///
+/// # Errors
+///
+/// Returns an error if the OS cache directory cannot be determined.
 pub fn cache_file_path() -> Result<PathBuf> {
-    Ok(cache_dir()?.join("llms.txt"))
+    Ok(cache_dir()?.join(INDEX_FILENAME))
 }
 
 fn metadata_file_path(dir: &Path) -> PathBuf {
@@ -89,6 +99,10 @@ fn is_cache_fresh(meta_path: &Path, ttl: Duration) -> bool {
 }
 
 /// Fetches the `llms.txt` content using the default cache directory and 24h TTL.
+///
+/// # Errors
+///
+/// Returns an error if options conflict, offline cache is missing, or network/IO fails.
 pub fn load_index_content(options: FetchOptions) -> Result<String> {
     let dir = cache_dir()?;
     load_index_content_in(
@@ -100,6 +114,11 @@ pub fn load_index_content(options: FetchOptions) -> Result<String> {
 }
 
 /// Fetches or reads cached `llms.txt` content in a specified cache directory.
+///
+/// # Errors
+///
+/// Returns an error if both `refresh` and `offline` are enabled, if `offline` is set without a
+/// cached file, or if fetching/reading fails.
 pub fn load_index_content_in(
     dir: &Path,
     url: &str,
@@ -110,7 +129,7 @@ pub fn load_index_content_in(
         anyhow::bail!("Cannot use --refresh and --offline together");
     }
 
-    let llms_path = dir.join("llms.txt");
+    let llms_path = dir.join(INDEX_FILENAME);
     let meta_path = metadata_file_path(dir);
 
     if options.offline {
@@ -129,12 +148,16 @@ pub fn load_index_content_in(
             .with_context(|| format!("Failed to read cached index at {}", llms_path.display()));
     }
 
-    let body = fetch_remote_index(url)?;
+    let body = fetch_remote_text(url)?;
     write_cache(dir, url, &body)?;
     Ok(body)
 }
 
-/// Downloads `url` directly and updates the cache.
+/// Downloads `DEFAULT_INDEX_URL` directly and updates the cache.
+///
+/// # Errors
+///
+/// Returns an error if downloading or writing the cache fails.
 pub fn update_cache() -> Result<PathBuf> {
     let dir = cache_dir()?;
     load_index_content_in(
@@ -146,20 +169,20 @@ pub fn update_cache() -> Result<PathBuf> {
             offline: false,
         },
     )?;
-    Ok(dir.join("llms.txt"))
+    Ok(dir.join(INDEX_FILENAME))
 }
 
-fn fetch_remote_index(url: &str) -> Result<String> {
+pub(crate) fn fetch_remote_text(url: &str) -> Result<String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(30))
-        .user_agent("ac-select/0.1.0")
+        .user_agent(USER_AGENT)
         .build()
         .context("Failed to initialize HTTP client")?;
 
     let response = client
         .get(url)
         .send()
-        .with_context(|| format!("Failed to fetch index from {url}"))?
+        .with_context(|| format!("Failed to fetch {url}"))?
         .error_for_status()
         .with_context(|| format!("HTTP error while fetching {url}"))?;
 
@@ -172,7 +195,7 @@ fn write_cache(dir: &Path, url: &str, body: &str) -> Result<()> {
     fs::create_dir_all(dir)
         .with_context(|| format!("Failed to create cache directory {}", dir.display()))?;
 
-    let llms_path = dir.join("llms.txt");
+    let llms_path = dir.join(INDEX_FILENAME);
     fs::write(&llms_path, body)
         .with_context(|| format!("Failed to write cache file {}", llms_path.display()))?;
 
@@ -190,6 +213,7 @@ fn write_cache(dir: &Path, url: &str, body: &str) -> Result<()> {
 }
 
 /// Parses Markdown content from `llms.txt` into structured `Resource` items.
+#[must_use]
 pub fn parse_llms_txt(content: &str) -> Vec<Resource> {
     let mut resources = Vec::new();
     let mut current_section = String::new();

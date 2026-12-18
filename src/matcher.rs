@@ -1,4 +1,3 @@
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +18,7 @@ pub struct Recommendation {
 ///
 /// Filters by `kind_filter` when provided, excludes zero-score entries,
 /// sorts descending by score (then ascending by title), and truncates to `limit`.
+#[must_use]
 pub fn match_resources(
     resources: &[Resource],
     detected_tech: &BTreeMap<String, usize>,
@@ -100,6 +100,7 @@ fn tag_aliases(tag: &str) -> Vec<&str> {
 
 /// Checks whether `needle` appears in `haystack` on ASCII word boundaries
 /// (case-insensitive).
+#[must_use]
 pub fn contains_word(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return false;
@@ -126,12 +127,4 @@ pub fn contains_word(haystack: &str, needle: &str) -> bool {
     }
 
     false
-}
-
-/// Helper for deterministic tie-breaking comparison if needed by callers.
-#[allow(dead_code)]
-fn _cmp_recommendation(a: &Recommendation, b: &Recommendation) -> Ordering {
-    b.score
-        .cmp(&a.score)
-        .then_with(|| a.resource.title.cmp(&b.resource.title))
 }

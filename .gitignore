@@ -1,4 +1,8 @@
 /target
+/dist
+*.tar.gz
+*.zip
+*.sha256
 *.swp
 *.swo
 .DS_Store

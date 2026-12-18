@@ -85,3 +85,38 @@ fn offline_mode_reads_existing_cache_and_errors_when_missing() {
     .unwrap();
     assert_eq!(loaded, sample);
 }
+
+#[test]
+fn parses_bullet_variants_and_missing_descriptions() {
+    let md = "\
+## Skills
+* [Alpha Skill](https://example.com/alpha) - Dash description
+- [Beta Skill](https://example.com/beta)
+";
+    let resources = parse_llms_txt(md);
+    assert_eq!(resources.len(), 2);
+    assert_eq!(resources[0].kind, ResourceKind::Skill);
+    assert_eq!(resources[0].title, "Alpha Skill");
+    assert_eq!(resources[0].description, "Dash description");
+    assert_eq!(resources[1].title, "Beta Skill");
+    assert_eq!(resources[1].description, "");
+}
+
+#[test]
+fn rejects_refresh_and_offline_together() {
+    let dir = tempdir().unwrap();
+    let err = load_index_content_in(
+        dir.path(),
+        "https://example.invalid/llms.txt",
+        Duration::from_secs(3600),
+        FetchOptions {
+            refresh: true,
+            offline: true,
+        },
+    )
+    .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("Cannot use --refresh and --offline together")
+    );
+}

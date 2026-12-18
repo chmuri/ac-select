@@ -114,7 +114,7 @@ fn classify_file(
         _ => {}
     }
 
-    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+    let Some(ext) = path.extension().and_then(std::ffi::OsStr::to_str) else {
         return;
     };
 
